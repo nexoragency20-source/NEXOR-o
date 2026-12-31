@@ -1,0 +1,50 @@
+<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NEXOR AIR</title>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Tajawal:wght@300;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head><body>
+<canvas id="view"></canvas>
+<header><b>NEXOR AIR</b><span id="status">Camera off</span><span id="gesture"></span></header>
+<button id="start" data-en="Start camera" data-ar="تشغيل الكاميرا">Start camera</button>
+
+<section data-mode="control" hidden>
+ <div id="card"><span id="count">0</span><button id="plus" data-en="Pinch to count" data-ar="اقرص للعدّ">Pinch to count</button></div>
+ <ol id="list"></ol>
+</section>
+
+<section data-mode="sign" hidden>
+ <p data-en="This is not a sign language translator. It only compares a movement with examples you recorded." data-ar="هذا ليس مترجماً للغة الإشارة. إنه يقارن الحركة بالأمثلة التي سجلتها فقط.">This is not a sign language translator. It only compares a movement with examples you recorded.</p>
+ <input id="meaning" placeholder="المعنى / Meaning">
+ <input id="region" placeholder="اللهجة / Region">
+ <input id="source" placeholder="المصدر وموافقة المؤدي / Source and consent">
+ <div><button id="rec" data-en="Record example" data-ar="سجّل مثالاً">Record example</button><button id="match" data-en="Match movement" data-ar="طابِق الحركة">Match movement</button></div>
+ <output id="result" dir="auto"></output>
+ <div><button id="speak" data-en="Read aloud" data-ar="اقرأ بصوت">Read aloud</button><button id="listen" data-en="Listen to speech" data-ar="استمع للكلام">Listen to speech</button></div>
+ <output id="heard" dir="auto"></output>
+ <div><button id="export" data-en="Export examples" data-ar="تصدير الأمثلة">Export examples</button><button id="clear" data-en="Delete examples" data-ar="حذف الأمثلة">Delete examples</button></div>
+</section>
+
+<section data-mode="studio" hidden>
+ <button id="shot" aria-label="Capture photo"></button>
+ <button id="video" data-en="Record video" data-ar="تسجيل فيديو">Record video</button>
+ <img id="preview" alt="" hidden><a id="save" hidden data-en="Download" data-ar="تنزيل">Download</a>
+</section>
+
+<section data-mode="settings" hidden>
+ <button id="lang">العربية</button>
+ <button id="flip" data-en="Switch camera" data-ar="تبديل الكاميرا">Switch camera</button>
+ <label><span data-en="Pinch sensitivity" data-ar="حساسية القرص">Pinch sensitivity</span><input id="sens" type="range" min="0.2" max="0.55" step="0.01" value="0.33"></label>
+ <label><input id="bones" type="checkbox" checked> <span data-en="Show hand skeleton" data-ar="إظهار هيكل اليد">Show hand skeleton</span></label>
+</section>
+
+<nav>
+ <button data-go="motion" class="on" data-en="Motion" data-ar="الحركة">Motion</button>
+ <button data-go="control" data-en="Control" data-ar="التحكم">Control</button>
+ <button data-go="sign" data-en="Sign" data-ar="الإشارة">Sign</button>
+ <button data-go="studio" data-en="Studio" data-ar="الاستوديو">Studio</button>
+ <button data-go="settings" data-en="Settings" data-ar="الإعدادات">Settings</button>
+</nav>
+<i id="cursor" hidden></i>
+<script type="module" src="app.js"></script></body></html>
