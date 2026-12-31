@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#07111f">
+<title>NEXOR AIR LAB | Fluid Room</title>
+<style>
+:root{color-scheme:dark;--bg:#07111f;--panel:rgba(9,22,39,.88);--line:rgba(145,190,230,.2);--cyan:#55d9ff;--gold:#e7bd72}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:radial-gradient(circle at 50% 20%,#12304a,#07111f 65%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#eef7ff}
+button,input{font:inherit}button{border:1px solid var(--line);border-radius:12px;background:#142b42;color:#eef7ff;padding:10px 13px;cursor:pointer}button:active{transform:scale(.98)}
+.app{height:100dvh;display:flex;flex-direction:column;padding:12px;gap:10px}.top{display:flex;align-items:center;justify-content:space-between;gap:10px}.brand{font-weight:850;letter-spacing:1.5px;font-size:clamp(17px,4vw,24px)}.brand span{color:var(--cyan)}.sub{font-size:11px;color:#91a9bd;margin-top:2px}.status{font-size:11px;color:#b9d8e9;border:1px solid var(--line);border-radius:20px;padding:7px 10px;white-space:nowrap}
+.stage{position:relative;flex:1;min-height:0;border:1px solid var(--line);border-radius:20px;overflow:hidden;background:linear-gradient(180deg,#0c2338,#061321);box-shadow:0 20px 70px #0008}
+#water{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.camBox{position:absolute;z-index:3;top:12px;left:12px;width:min(42vw,210px);aspect-ratio:3/4;border:1px solid #65dfff88;border-radius:16px;overflow:hidden;background:#02070d;box-shadow:0 8px 30px #0009}
+#video,#handOverlay{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#handOverlay{transform:none;pointer-events:none}
+.camLabel{position:absolute;z-index:4;bottom:6px;left:7px;font-size:10px;background:#061321bb;padding:4px 7px;border-radius:8px;color:#bfeeff}
+.centerHint{position:absolute;z-index:2;bottom:14px;left:50%;transform:translateX(-50%);font-size:12px;color:#b4d2e3;background:#061321aa;padding:8px 12px;border-radius:20px;white-space:nowrap;pointer-events:none}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.group{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.primary{background:linear-gradient(135deg,#087ca4,#155b83);border-color:#55d9ff66}.danger{background:#42202a}.slider{display:flex;align-items:center;gap:7px;color:#b8d1df;font-size:11px}.slider input{width:75px;accent-color:var(--cyan)}.note{font-size:10px;color:#7895aa;text-align:center;padding:0 6px}
+@media(min-width:700px){.app{max-width:1100px;margin:auto}.camBox{width:220px}.centerHint{bottom:22px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div><div class="brand">NEXOR <span>AIR LAB</span></div><div class="sub">مختبر الفيزياء التفاعلي · غرفة السوائل</div></div>
+    <div class="status" id="status">جاهز للتجربة</div>
+  </header>
+  <main class="stage" id="stage">
+    <canvas id="water"></canvas>
+    <div class="camBox" id="camBox">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="handOverlay"></canvas>
+      <div class="camLabel" id="camLabel">الكاميرا متوقفة</div>
+    </div>
+    <div class="centerHint" id="hint">حرّك إصبعك أمام الكاميرا أو المس سطح الماء</div>
+  </main>
+  <section class="controls">
+    <div class="group">
+      <button class="primary" id="cameraBtn">تشغيل الكاميرا</button>
+      <button id="pauseBtn">إيقاف مؤقت</button>
+      <button id="waveBtn">موجة قوية</button>
+      <button class="danger" id="resetBtn">إعادة التجربة</button>
+    </div>
+    <div class="group">
+      <label class="slider">التدفق <input id="flow" type="range" min=".2" max="2.5" step=".1" value="1.1"></label>
+      <label class="slider">الجاذبية <input id="gravity" type="range" min=".1" max="2" step=".1" value=".8"></label>
+    </div>
+  </section>
+  <div class="note">معالجة الكاميرا تتم داخل جهازك ولا يتم رفع الفيديو أو حفظه. يمكنك استخدام اللمس إذا لم تتوفر الكاميرا.</div>
+</div>
+<script type="module">
+import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const canvas=document.querySelector('#water'),ctx=canvas.getContext('2d');
+const video=document.querySelector('#video'),overlay=document.querySelector('#handOverlay'),hctx=overlay.getContext('2d');
+const stage=document.querySelector('#stage'),statusEl=document.querySelector('#status'),camLabel=document.querySelector('#camLabel');
+const flowEl=document.querySelector('#flow'),gravityEl=document.querySelector('#gravity');
+let W=0,H=0,dpr=1,particles=[],running=true,stream=null,landmarker=null,lastVideoTime=-1,handActive=false,lastHandPoint=null;
+const edges=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function resize(){const r=stage.getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);overlay.width=Math.max(1,Math.round(document.querySelector('#camBox').clientWidth*dpr));overlay.height=Math.max(1,Math.round(document.querySelector('#camBox').clientHeight*dpr));hctx.setTransform(dpr,0,0,dpr,0,0);seed()}
+function seed(){particles=[];const count=Math.max(500,Math.min(1500,Math.floor(W*H/600)));for(let i=0;i<count;i++)particles.push({x:Math.random()*W,y:H*.35+Math.random()*H*.65,vx:0,vy:0,r:1.2+Math.random()*2.2})}
+function splash(x,y,power=1){for(const p of particles){const dx=p.x-x,dy=p.y-y,d=Math.hypot(dx,dy);if(d<115&&d>0){const f=(1-d/115)*power;p.vx+=dx/d*f*4;p.vy+=dy/d*f*4-1.5*f}}}
+function draw(){requestAnimationFrame(draw);if(!running)return;ctx.clearRect(0,0,W,H);
+ const flow=+flowEl.value,grav=+gravityEl.value;
+ // atmospheric background and water surface
+ const g=ctx.createLinearGradient(0,H*.28,0,H);g.addColorStop(0,'rgba(40,178,218,.22)');g.addColorStop(1,'rgba(2,35,65,.92)');ctx.fillStyle=g;ctx.fillRect(0,H*.34,W,H*.66);
+ const t=performance.now()*.001;ctx.beginPath();for(let x=0;x<=W;x+=5){const y=H*.37+Math.sin(x*.018+t*1.6)*5+Math.sin(x*.041-t)*2.5;if(x===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fillStyle='rgba(25,151,190,.18)';ctx.fill();
+ for(const p of particles){p.vy+=.018*grav;p.vx+=(Math.sin(p.y*.025+t)*.006)*flow;p.x+=p.vx*flow;p.y+=p.vy*flow;p.vx*=.985;p.vy*=.985;if(p.x<0||p.x>W)p.vx*=-.7;if(p.y>H-2){p.y=H-2;p.vy*=-.25}if(p.y<H*.36){p.y=H*.36;p.vy=Math.abs(p.vy)*.3}
+ ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=`rgba(${100+Math.floor(p.r*25)},${205+Math.floor(p.r*10)},255,${.35+p.r*.12})`;ctx.fill();}
+ if(lastHandPoint){ctx.beginPath();ctx.arc(lastHandPoint.x,lastHandPoint.y,18,0,Math.PI*2);ctx.strokeStyle='#7ce8ff99';ctx.lineWidth=2;ctx.stroke()}
+}
+function drawHand(landmarks){const cw=overlay.width/dpr,ch=overlay.height/dpr;hctx.clearRect(0,0,cw,ch);if(!landmarks?.length)return;const lm=landmarks[0];hctx.lineWidth=2.2;hctx.strokeStyle='#62e5ff';hctx.shadowColor='#00cfff';hctx.shadowBlur=8;for(const [a,b] of edges){hctx.beginPath();hctx.moveTo((1-lm[a].x)*cw,lm[a].y*ch);hctx.lineTo((1-lm[b].x)*cw,lm[b].y*ch);hctx.stroke()}hctx.shadowBlur=10;lm.forEach((p,i)=>{hctx.beginPath();hctx.arc((1-p.x)*cw,p.y*ch,i===8?5:2.7,0,Math.PI*2);hctx.fillStyle=i===8?'#ffd477':'#e9fbff';hctx.fill()});hctx.shadowBlur=0}
+async function startCamera(){try{statusEl.textContent='جارٍ تشغيل الكاميرا…';stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});video.srcObject=stream;await video.play();const vision=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');landmarker=await HandLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numHands:1});camLabel.textContent='تتبّع اليد مباشر';statusEl.textContent='الكاميرا تعمل · قرّب يدك';document.querySelector('#cameraBtn').textContent='إيقاف الكاميرا';processVideo()}catch(e){console.error(e);statusEl.textContent='تعذّر تشغيل الكاميرا';camLabel.textContent='تحقق من إذن الكاميرا وHTTPS';}}
+function stopCamera(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;landmarker=null;handActive=false;lastHandPoint=null;hctx.clearRect(0,0,overlay.width,overlay.height);video.srcObject=null;camLabel.textContent='الكاميرا متوقفة';statusEl.textContent='الكاميرا متوقفة';document.querySelector('#cameraBtn').textContent='تشغيل الكاميرا'}
+function processVideo(){if(!landmarker||!stream)return;if(video.currentTime!==lastVideoTime){lastVideoTime=video.currentTime;const result=landmarker.detectForVideo(video,performance.now());if(result.landmarks?.length){drawHand(result.landmarks);const lm=result.landmarks[0],tip=lm[8],thumb=lm[4],dist=Math.hypot(tip.x-thumb.x,tip.y-thumb.y);const rect=stage.getBoundingClientRect();const box=document.querySelector('#camBox').getBoundingClientRect();const px=box.left-rect.left+(1-tip.x)*box.width,py=box.top-rect.top+tip.y*box.height;lastHandPoint={x:Math.max(0,Math.min(W,px)),y:Math.max(H*.34,Math.min(H,py))};splash(lastHandPoint.x,lastHandPoint.y,dist<.075?2.8:1.2);handActive=true;statusEl.textContent=dist<.075?'إيماءة قرص · تفاعل قوي':'تم رصد اليد · حرّك إصبعك'}else{drawHand(null);handActive=false;lastHandPoint=null;statusEl.textContent='بانتظار ظهور اليد'}}requestAnimationFrame(processVideo)}
+document.querySelector('#cameraBtn').addEventListener('click',()=>stream?stopCamera():startCamera());
+document.querySelector('#pauseBtn').addEventListener('click',e=>{running=!running;e.currentTarget.textContent=running?'إيقاف مؤقت':'استئناف';if(running)draw()});
+document.querySelector('#waveBtn').addEventListener('click',()=>splash(W*.5,H*.55,5));
+document.querySelector('#resetBtn').addEventListener('click',seed);
+let lastTouch=0;function interact(e){const r=canvas.getBoundingClientRect();const x=e.clientX-r.left,y=e.clientY-r.top;splash(x,y,2.4);lastHandPoint={x,y};}
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);interact(e)});canvas.addEventListener('pointermove',e=>{if(e.buttons)interact(e)});
+window.addEventListener('resize',resize);resize();draw();
+</script>
+</body></html>
