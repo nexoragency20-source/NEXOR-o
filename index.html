@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#090909"><title>NEXOR AIR · PREMIUM STUDIO</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090909;color:#fff;font-family:system-ui,"Segoe UI",sans-serif}
+#video,#fx{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}#video{transform:scaleX(-1)}#fx{pointer-events:none}
+.shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(180deg,#0009,transparent 25%,transparent 68%,#000b)}
+header{position:fixed;z-index:3;top:0;left:0;right:0;padding:17px 20px;display:flex;justify-content:space-between;align-items:flex-start}
+.brand{font-size:24px;font-weight:950;letter-spacing:2px;text-shadow:0 2px 14px #000}.brand span{color:#d8b46a}.sub{font-size:9px;letter-spacing:2px;color:#ddd}.status{background:#080808a8;border:1px solid #d6bd7a66;border-radius:22px;padding:8px 13px;font-size:11px;backdrop-filter:blur(10px)}
+.bottom{position:fixed;z-index:3;bottom:0;left:0;right:0;padding:14px 16px max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:12px}
+.info{background:#080808b8;border:1px solid #d6bd7a55;border-radius:14px;padding:10px 15px;max-width:min(520px,92vw);text-align:center;font-size:12px;line-height:1.6;backdrop-filter:blur(10px)}
+.actions{display:flex;align-items:center;justify-content:center;gap:12px}button{border:1px solid #d6bd7a77;background:#17140fdd;color:#fff;border-radius:13px;padding:11px 16px;font:inherit;font-weight:650;backdrop-filter:blur(10px)}#start{background:linear-gradient(135deg,#a17a35,#57401e)}#capture{width:66px;height:66px;border-radius:50%;padding:5px;background:#fff;border:3px solid #d6bd7a;box-shadow:0 3px 22px #0009}#capture:after{content:"";display:block;width:100%;height:100%;border-radius:50%;border:2px solid #342818;box-sizing:border-box}
+#preview{position:fixed;inset:0;background:#000e;z-index:10;display:none;align-items:center;justify-content:center;padding:18px}#shot{max-width:100%;max-height:80vh;border-radius:12px}.previewActions{position:absolute;bottom:20px;display:flex;gap:10px}.previewActions a,.previewActions button{background:#201a10;color:#fff;text-decoration:none;padding:11px 16px;border-radius:12px;border:1px solid #d6bd7a}
+@media(min-width:800px){.bottom{padding-bottom:24px}}
+</style></head><body>
+<video id="video" autoplay muted playsinline></video><canvas id="fx"></canvas><div class="shade"></div>
+<header><div><div class="brand">NEXOR <span>AIR</span></div><div class="sub">PREMIUM REALITY STUDIO</div></div><div class="status" id="status">الكاميرا متوقفة</div></header>
+<div class="bottom"><div class="info" id="info">افتح كفّك لتظهر منحوتة ضوئية ذهبية أنيقة فوق يدك. حرّك يدك لتتحرك معها.</div><div class="actions"><button id="start">تشغيل الكاميرا</button><button id="capture" title="تصوير" aria-label="تصوير"></button><button id="stop">إيقاف</button></div></div>
+<div id="preview"><img id="shot" alt="الصورة الملتقطة"><div class="previewActions"><a id="download" download="NEXOR-AIR-premium.png">حفظ الصورة</a><button id="close">رجوع</button></div></div>
+<script type="module">
+import {FilesetResolver,HandLandmarker} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const $=id=>document.getElementById(id),video=$('video'),canvas=$('fx'),ctx=canvas.getContext('2d');
+let stream=null,detector=null,lastTime=-1,hands=[],raf=0,particles=[],time=0;
+const bones=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
+function screen(p){return{x:(1-p.x)*innerWidth,y:p.y*innerHeight}}
+function openPalm(l){let n=0;for(let[t,p]of[[8,6],[12,10],[16,14],[20,18]])if(Math.hypot(l[t].x-l[0].x,l[t].y-l[0].y)>Math.hypot(l[p].x-l[0].x,l[p].y-l[0].y)*1.15)n++;return n>=3}
+function drawHand(l){ctx.lineWidth=2;ctx.strokeStyle='rgba(232,190,103,.95)';ctx.shadowColor='rgba(230,178,78,.75)';ctx.shadowBlur=6;for(let[a,b]of bones){let A=screen(l[a]),B=screen(l[b]);ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y);ctx.stroke()}l.forEach((p,i)=>{let q=screen(p);ctx.beginPath();ctx.arc(q.x,q.y,[0,4,8,12,16,20].includes(i)?4:2.5,0,6.283);ctx.fillStyle='#f0d59a';ctx.fill();ctx.strokeStyle='#fff5d8';ctx.lineWidth=.8;ctx.stroke()})}
+function addParticles(x,y){for(let i=0;i<3;i++){let a=Math.random()*Math.PI*2,r=25+Math.random()*65;particles.push({x:x+Math.cos(a)*r,y:y+Math.sin(a)*r,vx:(Math.random()-.5)*.8,vy:-.3-Math.random()*.9,life:1,size:1+Math.random()*2.2})}if(particles.length>500)particles.splice(0,particles.length-500)}
+function drawParticles(){for(let i=particles.length-1;i>=0;i--){let p=particles[i];p.x+=p.vx;p.y+=p.vy;p.life-=.012;if(p.life<=0){particles.splice(i,1);continue}ctx.globalAlpha=p.life*.85;ctx.fillStyle='#f3d28b';ctx.shadowColor='#d7a94f';ctx.shadowBlur=12;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;ctx.shadowBlur=0}
+function drawSculpture(x,y,scale=1){ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);ctx.globalCompositeOperation='screen';let t=time;
+ // Elegant kinetic gold orbital sculpture: three fine elliptical rings and a glass-like diamond.
+ for(let k=0;k<3;k++){ctx.save();ctx.rotate(t*(k%2?-.32:.25)+k*1.04);ctx.beginPath();ctx.ellipse(0,0,55+k*12,22+k*5,.25*k,0,Math.PI*2);ctx.lineWidth=k===1?2.1:1.25;ctx.strokeStyle=k===1?'rgba(255,235,184,.95)':'rgba(220,177,91,.78)';ctx.shadowColor='#e5b95f';ctx.shadowBlur=17;ctx.stroke();ctx.restore()}
+ ctx.beginPath();ctx.moveTo(0,-37);ctx.lineTo(27,0);ctx.lineTo(0,37);ctx.lineTo(-27,0);ctx.closePath();let g=ctx.createLinearGradient(-25,-35,25,35);g.addColorStop(0,'rgba(255,245,210,.62)');g.addColorStop(.5,'rgba(204,157,65,.13)');g.addColorStop(1,'rgba(255,225,158,.52)');ctx.fillStyle=g;ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#f8e2ac';ctx.shadowColor='#e5b95f';ctx.shadowBlur=22;ctx.stroke();
+ for(let i=0;i<8;i++){let a=t*.7+i*Math.PI/4;let px=Math.cos(a)*76,py=Math.sin(a)*33;ctx.beginPath();ctx.arc(px,py,2.1,0,Math.PI*2);ctx.fillStyle='#fff0c7';ctx.fill()}
+ ctx.restore();ctx.globalCompositeOperation='source-over';ctx.shadowBlur=0}
+function frame(){raf=requestAnimationFrame(frame);time+=.016;ctx.clearRect(0,0,innerWidth,innerHeight);let active=hands.filter(openPalm);for(const l of hands)drawHand(l);if(active.length){let l=active[0],p=screen(l[9]);drawSculpture(p.x,p.y-55,Math.max(.7,Math.min(1.3,innerWidth/900)));addParticles(p.x,p.y-25);$('info').textContent='منحوتة ضوئية ذهبية تتبع راحة يدك — أغلق كفك لإخفائها.'}else if(hands.length){$('info').textContent='تم تتبع اليد. افتح كفك لإظهار المنحوتة الضوئية.'}drawParticles()}
+async function start(){try{$('status').textContent='جارٍ تشغيل الكاميرا…';stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});video.srcObject=stream;await video.play();let vision=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');detector=await HandLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numHands:2});$('status').textContent='الكاميرا تعمل · تتبع مباشر';$('start').style.display='none';process()}catch(e){console.error(e);$('status').textContent='تحقق من إذن الكاميرا والإنترنت وHTTPS'}}
+function process(){if(!detector||!stream)return;if(video.currentTime!==lastTime){lastTime=video.currentTime;let r=detector.detectForVideo(video,performance.now());hands=r.landmarks||[];$('status').textContent=hands.length?`تم رصد ${hands.length} يد`:'بانتظار ظهور اليد'}requestAnimationFrame(process)}
+function stop(){stream?.getTracks().forEach(t=>t.stop());stream=null;detector=null;hands=[];particles=[];$('status').textContent='الكاميرا متوقفة';$('start').style.display='inline-block'}
+$('start').onclick=start;$('stop').onclick=stop;
+function capture(){if(!stream){$('status').textContent='شغّل الكاميرا أولاً';return}const out=document.createElement('canvas');out.width=video.videoWidth;out.height=video.videoHeight;const o=out.getContext('2d');o.save();o.translate(out.width,0);o.scale(-1,1);o.drawImage(video,0,0,out.width,out.height);o.restore();o.drawImage(canvas,0,0,out.width,out.height);let url=out.toDataURL('image/png');$('shot').src=url;$('download').href=url;$('preview').style.display='flex'}
+$('capture').onclick=capture;$('close').onclick=()=>$('preview').style.display='none';frame();
+</script></body></html>
